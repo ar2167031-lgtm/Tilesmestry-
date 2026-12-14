@@ -1,0 +1,6 @@
+{
+  "name": "Tile Mistri",
+  "description": "Hindi-friendly Tile Mistri Android app for masons with rates, customers, PDF bills, tile & extra work calculators, photo gallery, enquiries, public profile, and admin settings.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
