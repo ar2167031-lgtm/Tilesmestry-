@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Tile Mistri"
 
-include(":app")
+
