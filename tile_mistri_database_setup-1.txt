@@ -1,0 +1,136 @@
+-- Tile Mistri initial private database schema
+-- This does NOT create phone + 4-digit PIN authentication.
+-- Never put Supabase service_role keys in browser code.
+
+create extension if not exists pgcrypto;
+
+create table if not exists public.mason_profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  full_name text not null,
+  phone text unique not null,
+  address text,
+  photo_url text,
+  account_status text not null default 'active'
+    check (account_status in ('active','blocked')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.work_rates (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  work_name text not null,
+  unit text not null,
+  rate numeric(12,2) not null default 0 check (rate >= 0),
+  sqft_per_box numeric(10,2) check (sqft_per_box is null or sqft_per_box > 0),
+  updated_at timestamptz not null default now(),
+  unique (owner_id, id)
+);
+
+create table if not exists public.customers (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  customer_name text not null,
+  phone text,
+  address text,
+  created_at timestamptz not null default now(),
+  unique (owner_id, id)
+);
+
+create table if not exists public.bills (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  customer_id uuid,
+  bill_number text not null,
+  bill_date date not null default current_date,
+  subtotal numeric(12,2) not null default 0 check (subtotal >= 0),
+  extra_work_total numeric(12,2) not null default 0 check (extra_work_total >= 0),
+  discount numeric(12,2) not null default 0 check (discount >= 0),
+  previous_balance numeric(12,2) not null default 0 check (previous_balance >= 0),
+  amount_paid numeric(12,2) not null default 0 check (amount_paid >= 0),
+  total_due numeric(12,2) not null default 0 check (total_due >= 0),
+  notes text,
+  created_at timestamptz not null default now(),
+  unique (owner_id, bill_number),
+  unique (owner_id, id),
+  foreign key (owner_id, customer_id)
+    references public.customers(owner_id, id) on delete restrict
+);
+
+create table if not exists public.bill_items (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  bill_id uuid not null,
+  work_name text not null,
+  unit text not null,
+  quantity numeric(12,2) not null default 0 check (quantity >= 0),
+  rate numeric(12,2) not null default 0 check (rate >= 0),
+  line_total numeric(12,2) not null default 0 check (line_total >= 0),
+  is_extra_work boolean not null default false,
+  foreign key (owner_id, bill_id)
+    references public.bills(owner_id, id) on delete cascade
+);
+
+create table if not exists public.gallery_photos (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  category text not null,
+  photo_url text not null,
+  caption text,
+  is_public boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.order_requests (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  customer_name text not null,
+  customer_phone text not null,
+  work_type text not null,
+  work_details text,
+  work_address text,
+  request_status text not null default 'pending'
+    check (request_status in ('pending','accepted','declined')),
+  created_at timestamptz not null default now()
+);
+
+alter table public.mason_profiles enable row level security;
+alter table public.work_rates enable row level security;
+alter table public.customers enable row level security;
+alter table public.bills enable row level security;
+alter table public.bill_items enable row level security;
+alter table public.gallery_photos enable row level security;
+alter table public.order_requests enable row level security;
+
+create policy "profile_read_own"
+on public.mason_profiles for select to authenticated
+using (auth.uid() = id);
+
+-- Profile onboarding/update will be added through trusted server-side code.
+
+do $$
+declare tbl text;
+begin
+  foreach tbl in array array[
+    'work_rates','customers','bills','bill_items','gallery_photos','order_requests'
+  ] loop
+    execute format(
+      'create policy %I on public.%I for select to authenticated using (auth.uid() = owner_id)',
+      tbl || '_select_own', tbl
+    );
+    execute format(
+      'create policy %I on public.%I for insert to authenticated with check (auth.uid() = owner_id)',
+      tbl || '_insert_own', tbl
+    );
+    execute format(
+      'create policy %I on public.%I for update to authenticated using (auth.uid() = owner_id) with check (auth.uid() = owner_id)',
+      tbl || '_update_own', tbl
+    );
+    execute format(
+      'create policy %I on public.%I for delete to authenticated using (auth.uid() = owner_id)',
+      tbl || '_delete_own', tbl
+    );
+  end loop;
+end $$;
+
+-- No admin policy can read mason rates, customers, bills, earnings or private photos.
+-- Public gallery/enquiry access will be added later via narrowly scoped APIs/views.
