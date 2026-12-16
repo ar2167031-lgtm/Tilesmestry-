@@ -1,6 +1,8 @@
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
@@ -34,13 +36,8 @@ android {
         compose = true
     }
 
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
-    }
-
     sourceSets {
         getByName("main") {
-            // रूट फ़ोल्डर में मौजूद सभी .kt फ़ाइलों को मुख्य सोर्स के रूप में शामिल करने के लिए
             java.srcDirs("src/main/java", "src/main/kotlin", "..")
             manifest.srcFile("src/main/AndroidManifest.xml")
         }
@@ -58,7 +55,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Room Database (AppDatabase, Daos, Entities के लिए)
     val roomVersion = "2.6.1"
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
